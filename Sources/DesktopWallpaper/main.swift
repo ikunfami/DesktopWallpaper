@@ -1,0 +1,3 @@
+MainActor.assumeIsolated {
+    DesktopWallpaperApp.main()
+}

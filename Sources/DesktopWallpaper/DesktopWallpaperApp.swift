@@ -1,0 +1,42 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class DesktopWallpaperApp: NSObject, NSApplicationDelegate {
+    private var window: NSWindow?
+    private let store = WallpaperStore()
+
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = DesktopWallpaperApp()
+        application.delegate = delegate
+        application.setActivationPolicy(.regular)
+        application.run()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 620),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "桌面壁纸"
+        window.contentMinSize = NSSize(width: 720, height: 500)
+        window.contentView = NSHostingView(
+            rootView: ContentView().environmentObject(store)
+        )
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        self.window = window
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        store.importWallpapers(at: urls)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+}
