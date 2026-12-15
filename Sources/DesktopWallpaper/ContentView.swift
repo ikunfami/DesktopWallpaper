@@ -215,6 +215,7 @@ struct ContentView: View {
                 }
                 .padding(18)
             }
+            .id(viewState.homepageMode)
             .contentShape(Rectangle())
             .onTapGesture(perform: clearSelection)
         }
