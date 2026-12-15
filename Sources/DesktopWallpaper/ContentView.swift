@@ -3,6 +3,7 @@ import SwiftUI
 
 enum HomepageMode {
     case wallpapers
+    case solidWallpapers
     case websites
 }
 
@@ -30,7 +31,7 @@ struct ContentView: View {
             if viewState.isBatchSelecting {
                 SciFiDivider()
                 batchFooter
-            } else if viewState.homepageMode == .wallpapers && store.selectedWallpaper != nil {
+            } else if viewState.homepageMode != .websites && store.selectedWallpaper != nil {
                 SciFiDivider()
                 footer
             }
@@ -38,15 +39,20 @@ struct ContentView: View {
         .frame(minWidth: 720, minHeight: 500)
         .background(SciFiBackground())
         .foregroundStyle(Color.white)
-        .onChange(of: viewState.homepageMode) { mode in
-            if mode == .websites {
-                viewState.isBatchSelecting = false
-                viewState.batchSelection.removeAll()
-                store.clearSelection()
-            }
+        .onChange(of: viewState.homepageMode) { _ in
+            viewState.isBatchSelecting = false
+            viewState.batchSelection.removeAll()
+            store.clearSelection()
         }
         .onChange(of: websiteStore.isHomepageEnabled) { enabled in
-            if !enabled { viewState.homepageMode = .wallpapers }
+            if !enabled && viewState.homepageMode == .websites {
+                viewState.homepageMode = .wallpapers
+            }
+        }
+        .onChange(of: store.isSolidWallpaperEnabled) { enabled in
+            if !enabled && viewState.homepageMode == .solidWallpapers {
+                viewState.homepageMode = .wallpapers
+            }
         }
         .alert(
             "操作失败",
@@ -116,20 +122,20 @@ struct ContentView: View {
                     .foregroundStyle(Color.cyan.opacity(0.75))
                 Text("桌面壁纸")
                     .font(.title2.bold())
-                Text("壁纸库中有 \(store.wallpapers.count) 张图片")
+                Text(librarySummary)
                     .font(.caption)
                     .foregroundStyle(Color.white.opacity(0.65))
             }
             Spacer()
+            if !viewState.isBatchSelecting {
+                SettingsButton(store: store, websiteStore: websiteStore)
+            }
             if viewState.homepageMode == .websites {
                 SciFiButton(title: "添加网站", systemImage: "plus") {
                     viewState.isAddingWebsite = true
                 }
             }
-            if !viewState.isBatchSelecting {
-                SettingsButton(store: store, websiteStore: websiteStore)
-            }
-            if viewState.homepageMode == .wallpapers {
+            if viewState.homepageMode != .websites {
                 SciFiButton(
                     title: viewState.isBatchSelecting ? "完成" : "批量选择",
                     systemImage: viewState.isBatchSelecting ? "checkmark.circle.fill" : "checkmark.circle"
@@ -138,7 +144,7 @@ struct ContentView: View {
                     viewState.batchSelection.removeAll()
                     store.clearSelection()
                 }
-                if !viewState.isBatchSelecting {
+                if viewState.homepageMode == .wallpapers && !viewState.isBatchSelecting {
                     SciFiButton(title: "添加图片", systemImage: "plus") {
                         store.importWallpapers()
                     }
@@ -151,19 +157,25 @@ struct ContentView: View {
 
     @ViewBuilder
     private var content: some View {
-        if viewState.homepageMode == .wallpapers && store.wallpapers.isEmpty {
+        if viewState.homepageMode != .websites && categoryWallpapers.isEmpty {
             VStack(spacing: 14) {
                 Spacer()
-                Image(systemName: "photo.badge.plus")
+                Image(systemName: viewState.homepageMode == .solidWallpapers ? "paintpalette" : "photo.badge.plus")
                     .font(.system(size: 42))
                     .foregroundStyle(Color.white.opacity(0.65))
-                Text("还没有壁纸")
+                Text(viewState.homepageMode == .solidWallpapers ? "还没有纯色壁纸" : "还没有壁纸")
                     .font(.headline)
-                Text("选择本地图片，复制到 App 的壁纸库后即可管理和设置。")
-                    .font(.callout)
-                    .foregroundStyle(Color.white.opacity(0.65))
-                SciFiButton(title: "添加图片", systemImage: "plus") {
-                    store.importWallpapers()
+                Text(
+                    viewState.homepageMode == .solidWallpapers
+                        ? "内置纯色壁纸已被移除。"
+                        : "选择本地图片，复制到 App 的壁纸库后即可管理和设置。"
+                )
+                .font(.callout)
+                .foregroundStyle(Color.white.opacity(0.65))
+                if viewState.homepageMode == .wallpapers {
+                    SciFiButton(title: "添加图片", systemImage: "plus") {
+                        store.importWallpapers()
+                    }
                 }
                 Spacer()
             }
@@ -173,7 +185,7 @@ struct ContentView: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    if websiteStore.isHomepageEnabled {
+                    if websiteStore.isHomepageEnabled || store.isSolidWallpaperEnabled {
                         HStack(spacing: 4) {
                             SciFiTabButton(
                                 title: "壁纸库",
@@ -182,12 +194,23 @@ struct ContentView: View {
                             ) {
                                 viewState.homepageMode = .wallpapers
                             }
-                            SciFiTabButton(
-                                title: "网站",
-                                systemImage: "globe",
-                                isSelected: viewState.homepageMode == .websites
-                            ) {
-                                viewState.homepageMode = .websites
+                            if store.isSolidWallpaperEnabled {
+                                SciFiTabButton(
+                                    title: "纯色壁纸",
+                                    systemImage: "paintpalette",
+                                    isSelected: viewState.homepageMode == .solidWallpapers
+                                ) {
+                                    viewState.homepageMode = .solidWallpapers
+                                }
+                            }
+                            if websiteStore.isHomepageEnabled {
+                                SciFiTabButton(
+                                    title: "网站",
+                                    systemImage: "globe",
+                                    isSelected: viewState.homepageMode == .websites
+                                ) {
+                                    viewState.homepageMode = .websites
+                                }
                             }
                         }
                         .padding(4)
@@ -204,12 +227,16 @@ struct ContentView: View {
                         if !viewState.isBatchSelecting && !currentWallpapers.isEmpty {
                             wallpaperSection(title: "当前壁纸", wallpapers: currentWallpapers)
                         }
-                        ForEach(dateGroups) { group in
-                            wallpaperSection(
-                                title: group.title,
-                                wallpapers: group.wallpapers,
-                                collapseDate: group.date
-                            )
+                        if viewState.homepageMode == .solidWallpapers {
+                            wallpaperSection(title: "纯色壁纸", wallpapers: libraryWallpapers)
+                        } else {
+                            ForEach(dateGroups) { group in
+                                wallpaperSection(
+                                    title: group.title,
+                                    wallpapers: group.wallpapers,
+                                    collapseDate: group.date
+                                )
+                            }
                         }
                     }
                 }
@@ -271,13 +298,36 @@ struct ContentView: View {
         .padding(16)
     }
 
+    private var librarySummary: String {
+        switch viewState.homepageMode {
+        case .wallpapers:
+            "壁纸库中有 \(store.regularWallpapers.count) 张图片"
+        case .solidWallpapers:
+            "纯色壁纸共 \(store.solidWallpapers.count) 张"
+        case .websites:
+            "壁纸网站共 \(websiteStore.websites.count) 个"
+        }
+    }
+
+    private var categoryWallpapers: [Wallpaper] {
+        switch viewState.homepageMode {
+        case .wallpapers, .websites:
+            store.regularWallpapers
+        case .solidWallpapers:
+            store.solidWallpapers
+        }
+    }
+
     private var currentWallpapers: [Wallpaper] {
-        store.wallpapers.filter { store.isActive($0) }
+        categoryWallpapers.filter { store.isActive($0) }
+    }
+
+    private var libraryWallpapers: [Wallpaper] {
+        visibleWallpapers.filter { viewState.isBatchSelecting || !store.isActive($0) }
     }
 
     private var dateGroups: [WallpaperDateGroup] {
-        let library = visibleWallpapers.filter { viewState.isBatchSelecting || !store.isActive($0) }
-        let grouped = Dictionary(grouping: library) {
+        let grouped = Dictionary(grouping: libraryWallpapers) {
             Calendar.current.startOfDay(for: $0.addedAt)
         }
         return grouped.map { date, wallpapers in
@@ -388,8 +438,8 @@ struct ContentView: View {
 
     private var visibleWallpapers: [Wallpaper] {
         viewState.isBatchSelecting
-            ? store.wallpapers.filter { !store.isActive($0) }
-            : store.wallpapers
+            ? categoryWallpapers.filter { !store.isActive($0) }
+            : categoryWallpapers
     }
 
     private var isAllSelected: Bool {

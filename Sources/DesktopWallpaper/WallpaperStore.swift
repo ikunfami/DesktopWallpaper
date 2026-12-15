@@ -11,6 +11,10 @@ struct Wallpaper: Identifiable, Equatable {
     let fileSize: Int64
     let addedAt: Date
 
+    var isSolid: Bool {
+        id.hasPrefix("Solid-")
+    }
+
     var formattedFileSize: String {
         ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)
     }
@@ -23,14 +27,31 @@ final class WallpaperStore: ObservableObject {
     @Published private(set) var activeWallpaperIDs: Set<String> = []
     @Published private(set) var thumbnails: [String: NSImage] = [:]
     @Published var errorMessage: String?
+    @Published var isSolidWallpaperEnabled: Bool {
+        didSet {
+            if shouldPersistSettings {
+                UserDefaults.standard.set(isSolidWallpaperEnabled, forKey: "solidWallpapersEnabled")
+            }
+        }
+    }
 
     private let wallpapersDirectory: URL
     private let addedDatesFile: URL
     private var addedDates: [String: Date] = [:]
     private var thumbnailTasks: Set<String> = []
+    private var shouldPersistSettings = true
+    private var libraryGeneration = 0
 
     var selectedWallpaper: Wallpaper? {
         wallpapers.first { $0.id == selectedWallpaperID }
+    }
+
+    var regularWallpapers: [Wallpaper] {
+        wallpapers.filter { !$0.isSolid }
+    }
+
+    var solidWallpapers: [Wallpaper] {
+        wallpapers.filter(\.isSolid)
     }
 
     init() {
@@ -40,7 +61,13 @@ final class WallpaperStore: ObservableObject {
         addedDatesFile = wallpapersDirectory
             .deletingLastPathComponent()
             .appendingPathComponent("AddedDates.json")
+        if let enabled = UserDefaults.standard.object(forKey: "solidWallpapersEnabled") as? Bool {
+            isSolidWallpaperEnabled = enabled
+        } else {
+            isSolidWallpaperEnabled = true
+        }
         loadAddedDates()
+        installSolidWallpapersIfNeeded()
         loadWallpapers()
     }
 
@@ -127,8 +154,13 @@ final class WallpaperStore: ObservableObject {
             guard trimmed != wallpaper.name else { return true }
 
             let oldFileName = wallpaper.url.lastPathComponent
-            let prefix = oldFileName.count > 37 ? String(oldFileName.prefix(36)) : UUID().uuidString
-            let fileName = "\(prefix)-\(trimmed).\(wallpaper.url.pathExtension)"
+            let fileName: String
+            if wallpaper.isSolid {
+                fileName = "\(oldFileName.prefix(9))\(trimmed).\(wallpaper.url.pathExtension)"
+            } else {
+                let prefix = oldFileName.count > 37 ? String(oldFileName.prefix(36)) : UUID().uuidString
+                fileName = "\(prefix)-\(trimmed).\(wallpaper.url.pathExtension)"
+            }
             let destination = wallpapersDirectory.appendingPathComponent(fileName)
             guard !FileManager.default.fileExists(atPath: destination.path) else {
                 throw WallpaperError.duplicateName
@@ -193,6 +225,43 @@ final class WallpaperStore: ObservableObject {
         WallpaperLogger.shared.log("打开壁纸库目录")
     }
 
+    func clearAllData(websiteStore: WallpaperWebsiteStore) throws {
+        let applicationSupportDirectory = wallpapersDirectory.deletingLastPathComponent()
+        try AppDataCleaner.removeFiles(at: applicationSupportDirectory)
+
+        libraryGeneration += 1
+        addedDates.removeAll()
+        thumbnailTasks.removeAll()
+        wallpapers.removeAll()
+        selectedWallpaperID = nil
+        activeWallpaperIDs.removeAll()
+        thumbnails.removeAll()
+        errorMessage = nil
+        shouldPersistSettings = false
+        isSolidWallpaperEnabled = false
+        shouldPersistSettings = true
+        websiteStore.resetAfterDataClear()
+
+        let defaultsDomain = Bundle.main.bundleIdentifier ?? "com.ikunfami.DesktopWallpaper"
+        AppDataCleaner.removeDefaults(domain: defaultsDomain)
+        UserDefaults.standard.set(false, forKey: "solidWallpapersEnabled")
+        UserDefaults.standard.set(false, forKey: "wallpaperWebsitesEnabled")
+        UserDefaults.standard.set(true, forKey: "builtInSolidWallpapersCreated")
+    }
+
+    private func installSolidWallpapersIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: "builtInSolidWallpapersCreated") else { return }
+        do {
+            try SolidWallpaperGenerator.install(into: wallpapersDirectory)
+            defaults.set(true, forKey: "builtInSolidWallpapersCreated")
+            WallpaperLogger.shared.log("已创建 8 张内置纯色壁纸")
+        } catch {
+            errorMessage = error.localizedDescription
+            WallpaperLogger.shared.log("创建内置纯色壁纸失败：\(error.localizedDescription)")
+        }
+    }
+
     private func copyToLibrary(_ sourceURL: URL) throws -> Wallpaper {
         guard NSImage(contentsOf: sourceURL) != nil else {
             throw WallpaperError.invalidImage
@@ -240,7 +309,12 @@ final class WallpaperStore: ObservableObject {
             guard NSImage(contentsOf: url) != nil else { return nil }
             let fileName = url.lastPathComponent
             let baseName = url.deletingPathExtension().lastPathComponent
-            let name = baseName.count > 37 ? String(baseName.dropFirst(37)) : baseName
+            let name: String
+            if fileName.hasPrefix("Solid-") {
+                name = String(baseName.dropFirst(9))
+            } else {
+                name = baseName.count > 37 ? String(baseName.dropFirst(37)) : baseName
+            }
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
             let fileSize = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
             let addedAt = addedDates[fileName] ?? (attributes?[.creationDate] as? Date) ?? .distantPast
@@ -270,11 +344,14 @@ final class WallpaperStore: ObservableObject {
             guard thumbnails[id] == nil, !thumbnailTasks.contains(id) else { continue }
             thumbnailTasks.insert(id)
             let url = wallpaper.url
+            let generation = libraryGeneration
             Task.detached(priority: .utility) {
                 let thumbnail = Self.makeThumbnail(at: url)
                 await MainActor.run {
                     self.thumbnailTasks.remove(id)
-                    if let thumbnail { self.thumbnails[id] = thumbnail }
+                    if generation == self.libraryGeneration, let thumbnail {
+                        self.thumbnails[id] = thumbnail
+                    }
                 }
             }
         }

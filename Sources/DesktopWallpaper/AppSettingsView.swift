@@ -1,8 +1,14 @@
 import SwiftUI
 
+final class AppSettingsViewState: ObservableObject {
+    @Published var isClearConfirmationPresented = false
+    @Published var errorMessage: String?
+}
+
 struct AppSettingsView: View {
-    let store: WallpaperStore
+    @ObservedObject var store: WallpaperStore
     @ObservedObject var websiteStore: WallpaperWebsiteStore
+    @StateObject private var viewState = AppSettingsViewState()
     let onClose: () -> Void
 
     init(
@@ -51,22 +57,28 @@ struct AppSettingsView: View {
                 }
                 Divider()
                     .padding(.leading, 36)
-                HStack(spacing: 10) {
-                    Image(systemName: "globe")
-                        .frame(width: 22)
-                        .foregroundStyle(Color.accentColor)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("开启网站")
-                        Text("在首页显示壁纸网站标签页")
-                            .font(.caption)
-                            .foregroundStyle(Color.white.opacity(0.65))
-                    }
-                    Spacer()
-                    Toggle("", isOn: $websiteStore.isHomepageEnabled)
-                        .toggleStyle(.switch)
-                        .labelsHidden()
+                SettingsToggleRow(
+                    title: "开启网站",
+                    subtitle: "在首页显示壁纸网站标签页",
+                    systemImage: "globe",
+                    isOn: $websiteStore.isHomepageEnabled
+                )
+                Divider()
+                    .padding(.leading, 36)
+                SettingsToggleRow(
+                    title: "纯色壁纸",
+                    subtitle: "在首页显示纯色壁纸分类",
+                    systemImage: "paintpalette",
+                    isOn: $store.isSolidWallpaperEnabled
+                )
+                Divider()
+                    .padding(.leading, 36)
+                SettingsDangerRow(
+                    title: "清空数据",
+                    subtitle: "删除壁纸、网站、日志和设置记录"
+                ) {
+                    viewState.isClearConfirmationPresented = true
                 }
-                .padding(12)
             }
             .background(Color(red: 0.06, green: 0.09, blue: 0.14).opacity(0.9), in: RoundedRectangle(cornerRadius: 10))
             .overlay {
@@ -90,10 +102,95 @@ struct AppSettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SciFiBackground())
         .foregroundStyle(Color.white)
+        .confirmationDialog(
+            "清空全部数据？",
+            isPresented: $viewState.isClearConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive, action: clearData)
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将删除所有壁纸、纯色壁纸、自定义网站、日志和设置记录。此操作无法撤销。")
+        }
+        .alert(
+            "清空失败",
+            isPresented: Binding(
+                get: { viewState.errorMessage != nil },
+                set: { if !$0 { viewState.errorMessage = nil } }
+            )
+        ) {
+            Button("好") { viewState.errorMessage = nil }
+        } message: {
+            Text(viewState.errorMessage ?? "未知错误")
+        }
     }
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--"
+    }
+
+    @MainActor
+    private func clearData() {
+        do {
+            try store.clearAllData(websiteStore: websiteStore)
+            onClose()
+        } catch {
+            viewState.errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct SettingsDangerRow: View {
+    let title: String
+    let subtitle: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "trash")
+                .frame(width: 22)
+                .foregroundStyle(Color.red.opacity(0.9))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.65))
+            }
+            Spacer()
+            SciFiButton(
+                title: "删除",
+                systemImage: "trash",
+                isDestructive: true,
+                action: action
+            )
+        }
+        .padding(12)
+    }
+}
+
+private struct SettingsToggleRow: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .frame(width: 22)
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.65))
+            }
+            Spacer()
+            Toggle("", isOn: $isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+        }
+        .padding(12)
     }
 }
 

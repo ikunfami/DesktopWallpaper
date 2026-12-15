@@ -13,11 +13,14 @@ final class WallpaperWebsiteStore: ObservableObject {
     @Published private(set) var customWebsites: [WallpaperWebsite] = []
     @Published var isHomepageEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(isHomepageEnabled, forKey: "wallpaperWebsitesEnabled")
+            if shouldPersistSettings {
+                UserDefaults.standard.set(isHomepageEnabled, forKey: "wallpaperWebsitesEnabled")
+            }
         }
     }
 
     private let storageFile: URL
+    private var shouldPersistSettings = true
 
     var websites: [WallpaperWebsite] {
         Self.builtInWebsites + customWebsites
@@ -78,6 +81,13 @@ final class WallpaperWebsiteStore: ObservableObject {
         customWebsites.removeAll { $0.id == website.id }
         save()
         WallpaperLogger.shared.log("删除壁纸网站：\(website.title)")
+    }
+
+    func resetAfterDataClear() {
+        customWebsites.removeAll()
+        shouldPersistSettings = false
+        isHomepageEnabled = false
+        shouldPersistSettings = true
     }
 
     private static func validateTitle(_ title: String) throws -> String {
