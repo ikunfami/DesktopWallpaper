@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 @MainActor
@@ -32,6 +33,15 @@ final class WallpaperLogger {
         } else {
             try? data.write(to: logFile)
         }
+    }
+
+    func open() {
+        let directory = logFile.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: logFile.path) {
+            try? Data().write(to: logFile)
+        }
+        NSWorkspace.shared.open(logFile)
     }
 
     func read() -> String {

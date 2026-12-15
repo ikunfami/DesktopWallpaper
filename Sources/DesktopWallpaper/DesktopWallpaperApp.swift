@@ -5,6 +5,7 @@ import SwiftUI
 final class DesktopWallpaperApp: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
     private let store = WallpaperStore()
+    private let websiteStore = WallpaperWebsiteStore()
 
     static func main() {
         let application = NSApplication.shared
@@ -22,9 +23,14 @@ final class DesktopWallpaperApp: NSObject, NSApplicationDelegate {
             defer: false
         )
         window.title = "桌面壁纸"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(red: 0.025, green: 0.04, blue: 0.075, alpha: 1)
         window.contentMinSize = NSSize(width: 720, height: 500)
         window.contentView = NSHostingView(
-            rootView: ContentView().environmentObject(store)
+            rootView: ContentView()
+                .environmentObject(store)
+                .environmentObject(websiteStore)
         )
         window.center()
         window.makeKeyAndOrderFront(nil)

@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 struct Wallpaper: Identifiable, Equatable {
@@ -20,11 +21,13 @@ final class WallpaperStore: ObservableObject {
     @Published private(set) var wallpapers: [Wallpaper] = []
     @Published private(set) var selectedWallpaperID: String?
     @Published private(set) var activeWallpaperIDs: Set<String> = []
+    @Published private(set) var thumbnails: [String: NSImage] = [:]
     @Published var errorMessage: String?
 
     private let wallpapersDirectory: URL
     private let addedDatesFile: URL
     private var addedDates: [String: Date] = [:]
+    private var thumbnailTasks: Set<String> = []
 
     var selectedWallpaper: Wallpaper? {
         wallpapers.first { $0.id == selectedWallpaperID }
@@ -88,6 +91,10 @@ final class WallpaperStore: ObservableObject {
 
     func isActive(_ wallpaper: Wallpaper) -> Bool {
         activeWallpaperIDs.contains(wallpaper.id)
+    }
+
+    func thumbnail(for wallpaper: Wallpaper) -> NSImage? {
+        thumbnails[wallpaper.id]
     }
 
     func setDesktopBackground(_ wallpaper: Wallpaper? = nil) {
@@ -252,6 +259,38 @@ final class WallpaperStore: ObservableObject {
         }
         if addedMissingDates { saveAddedDates() }
         refreshActiveWallpapers()
+        prepareThumbnails()
+    }
+
+    private func prepareThumbnails() {
+        let currentIDs = Set(wallpapers.map(\.id))
+        thumbnails = thumbnails.filter { currentIDs.contains($0.key) }
+        for wallpaper in wallpapers {
+            let id = wallpaper.id
+            guard thumbnails[id] == nil, !thumbnailTasks.contains(id) else { continue }
+            thumbnailTasks.insert(id)
+            let url = wallpaper.url
+            Task.detached(priority: .utility) {
+                let thumbnail = Self.makeThumbnail(at: url)
+                await MainActor.run {
+                    self.thumbnailTasks.remove(id)
+                    if let thumbnail { self.thumbnails[id] = thumbnail }
+                }
+            }
+        }
+    }
+
+    nonisolated private static func makeThumbnail(at url: URL) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 600
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 
     private func loadAddedDates() {

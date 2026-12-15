@@ -2,7 +2,7 @@
 
 DesktopWallpaper（桌面壁纸）是一款原生 macOS 壁纸管理应用。图片会复制到 App 自己的壁纸库中，原始文件保持不变。
 
-**当前版本：v1.0.1 · 作者：@ikunfami**
+**当前版本：v1.0.2 · 作者：@ikunfami**
 
 ## 功能
 
@@ -17,7 +17,8 @@ DesktopWallpaper（桌面壁纸）是一款原生 macOS 壁纸管理应用。图
 - 点击空白区域取消选择，未选择时隐藏底部操作栏。
 - 批量选择、全选、取消全选和批量删除；批量模式隐藏当前壁纸与设置入口。
 - 选中图片后，底部显示文件名和文件大小。
-- 设置弹窗提供本地操作日志、打开壁纸库目录、版本号和作者信息。
+- 设置弹窗提供日志和访达按钮，日志点击后使用默认文档应用打开，并显示版本号和作者信息。
+- 可在设置中开启网站标签页，与壁纸库分开显示；内置彼岸图网、壁纸网、极简壁纸和 wallhere，自定义网站支持新增、修改和删除，点击卡片使用默认浏览器打开。
 - 日志使用本地时区的 24 小时制，最新记录显示在最上方。
 
 ## 运行要求
@@ -45,5 +46,6 @@ open DesktopWallpaper.app
 - 壁纸文件：`~/Library/Application Support/DesktopWallpaper/Wallpapers`
 - 添加时间：`~/Library/Application Support/DesktopWallpaper/AddedDates.json`
 - 操作日志：`~/Library/Application Support/DesktopWallpaper/Wallpaper.log`
+- 自定义网站：`~/Library/Application Support/DesktopWallpaper/Websites.json`
 
 删除壁纸只会移除 App 壁纸库中的副本，不会删除用户原始图片。
