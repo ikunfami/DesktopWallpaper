@@ -2,7 +2,17 @@
 
 DesktopWallpaper（桌面壁纸）是一款原生 macOS 壁纸管理应用。图片会复制到 App 自己的壁纸库中，原始文件保持不变。
 
-**当前版本：v1.1.0 · 作者：@ikunfami**
+**当前版本：v1.2.0 · 作者：@ikunfami**
+
+## v1.2.0 更新内容
+
+- 新增邮箱验证码登录，支持保存登录状态和在设置中退出登录。
+- 新增图片自动上传，首次启动可自主选择是否开启；上传后可在设置中查看图片网络地址记录。
+- 新增“推荐”标签页，从云端图库随机获取壁纸，支持刷新、下载到壁纸库和直接应用为桌面背景。
+- 下载推荐图片时按内容自动去重，不会重复添加到壁纸库，也不会重复上传。
+- 新增科幻风滚动条，优化标签页点击区域和设置窗口布局。
+- 设置页底部版本与作者信息支持悬停下划线，点击打开 GitHub 项目主页。
+- 接入远程后端服务：`http://106.53.127.34/dwp`。
 
 ## v1.1.0 更新内容
 
@@ -23,6 +33,9 @@ DesktopWallpaper（桌面壁纸）是一款原生 macOS 壁纸管理应用。图
 
 ## 功能
 
+- 使用邮箱验证码登录，登录状态保存在本机，可在设置中退出。
+- 可开启图片自动上传，添加图片后上传到远程图库，并在设置中查看上传记录。
+- “推荐”标签页支持随机获取、刷新、下载和应用云端壁纸。
 - 一次选择多张图片，或通过“打开方式”添加到壁纸库。
 - 使用图片内容的 SHA-256 去重，重复图片不会再次添加。
 - 当前桌面壁纸单独显示在首页顶部，并带绿色高亮标识。
@@ -65,6 +78,7 @@ open DesktopWallpaper.app
 - 壁纸文件：`~/Library/Application Support/DesktopWallpaper/Wallpapers`
 - 添加时间：`~/Library/Application Support/DesktopWallpaper/AddedDates.json`
 - 操作日志：`~/Library/Application Support/DesktopWallpaper/Wallpaper.log`
+- 上传记录：`~/Library/Application Support/DesktopWallpaper/UploadRecords.log`
 - 自定义网站：`~/Library/Application Support/DesktopWallpaper/Websites.json`
 
 删除壁纸只会移除 App 壁纸库中的副本，不会删除用户原始图片。

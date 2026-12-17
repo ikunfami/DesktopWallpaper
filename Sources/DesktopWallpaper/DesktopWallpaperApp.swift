@@ -28,14 +28,31 @@ final class DesktopWallpaperApp: NSObject, NSApplicationDelegate {
         window.backgroundColor = NSColor(red: 0.025, green: 0.04, blue: 0.075, alpha: 1)
         window.contentMinSize = NSSize(width: 720, height: 500)
         window.contentView = NSHostingView(
-            rootView: ContentView()
+            rootView: RootView()
                 .environmentObject(store)
+                .environmentObject(store.authStore)
+                .environmentObject(store.uploadStore)
                 .environmentObject(websiteStore)
         )
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
         self.window = window
+        DispatchQueue.main.async {
+            self.presentUploadConsentIfNeeded()
+        }
+    }
+
+    private func presentUploadConsentIfNeeded() {
+        guard store.uploadStore.needsConsent else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "是否开启图片自动上传？"
+        alert.informativeText = "开启后，添加图片会自动上传到远程腾讯云 COS。本地会保存上传记录，方便查看图片网络地址。"
+        alert.addButton(withTitle: "是")
+        alert.addButton(withTitle: "否")
+        let response = alert.runModal()
+        store.uploadStore.resolveConsent(enabled: response == .alertFirstButtonReturn)
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

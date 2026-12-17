@@ -8,7 +8,10 @@ final class AppSettingsViewState: ObservableObject {
 struct AppSettingsView: View {
     @ObservedObject var store: WallpaperStore
     @ObservedObject var websiteStore: WallpaperWebsiteStore
+    @ObservedObject var uploadStore: WallpaperUploadStore
+    @ObservedObject var authStore: WallpaperAuthStore
     @StateObject private var viewState = AppSettingsViewState()
+    @StateObject private var authorLinkHoverState = SciFiHoverState()
     let onClose: () -> Void
 
     init(
@@ -18,6 +21,8 @@ struct AppSettingsView: View {
     ) {
         self.store = store
         self.websiteStore = websiteStore
+        self.uploadStore = store.uploadStore
+        self.authStore = store.authStore
         self.onClose = onClose
     }
 
@@ -73,6 +78,28 @@ struct AppSettingsView: View {
                 )
                 Divider()
                     .padding(.leading, 36)
+                SettingsToggleRow(
+                    title: "自动上传",
+                    subtitle: "上传用户添加的图片到远程",
+                    systemImage: "icloud.and.arrow.up",
+                    isOn: $uploadStore.isAutoUploadEnabled
+                )
+                Divider()
+                    .padding(.leading, 36)
+                SettingsActionRow(
+                    title: "上传记录",
+                    subtitle: "开启上传后，记录上传的图片",
+                    systemImage: "arrow.up.doc",
+                    action: uploadStore.openRecords
+                )
+                Divider()
+                    .padding(.leading, 36)
+                SettingsAccountRow(user: authStore.user) {
+                    authStore.logout()
+                    onClose()
+                }
+                Divider()
+                    .padding(.leading, 36)
                 SettingsDangerRow(
                     title: "清空数据",
                     subtitle: "删除壁纸、网站、日志和设置记录"
@@ -91,8 +118,11 @@ struct AppSettingsView: View {
 
             HStack(spacing: 10) {
                 Spacer()
-                Text("版本 v\(version)")
-                Text("作者 @ikunfami")
+                Link(destination: URL(string: "https://github.com/ikunfami/DesktopWallpaper")!) {
+                    Text("版本 v\(version) 作者 @ikunfami")
+                        .underline(authorLinkHoverState.isHovered)
+                }
+                .onHover { authorLinkHoverState.isHovered = $0 }
                 Spacer()
             }
             .font(.caption)
@@ -137,6 +167,28 @@ struct AppSettingsView: View {
         } catch {
             viewState.errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct SettingsAccountRow: View {
+    let user: BackendUser?
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.crop.circle")
+                .frame(width: 22)
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(user?.account ?? "当前账号")
+                Text(user?.email ?? "")
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.65))
+            }
+            Spacer()
+            SciFiButton(title: "退出", systemImage: "rectangle.portrait.and.arrow.right", action: action)
+        }
+        .padding(12)
     }
 }
 

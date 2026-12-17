@@ -10,6 +10,7 @@ struct SciFiButton: View {
     let showsTitle: Bool
     let isDestructive: Bool
     let isDisabled: Bool
+    let height: CGFloat?
     let action: () -> Void
 
     @StateObject private var hoverState = SciFiHoverState()
@@ -20,6 +21,7 @@ struct SciFiButton: View {
         showsTitle: Bool = true,
         isDestructive: Bool = false,
         isDisabled: Bool = false,
+        height: CGFloat? = nil,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -27,6 +29,7 @@ struct SciFiButton: View {
         self.showsTitle = showsTitle
         self.isDestructive = isDestructive
         self.isDisabled = isDisabled
+        self.height = height
         self.action = action
     }
 
@@ -44,6 +47,7 @@ struct SciFiButton: View {
             .foregroundStyle(isDestructive ? Color.red.opacity(0.9) : hoverState.isHovered ? Color.cyan : Color.white)
             .padding(.horizontal, showsTitle ? 12 : 9)
             .padding(.vertical, 7)
+            .frame(height: height)
             .background(
                 LinearGradient(
                     colors: hoverState.isHovered
@@ -86,11 +90,14 @@ struct SciFiTabButton: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: systemImage)
+                    .allowsHitTesting(false)
                 Text(title)
+                    .allowsHitTesting(false)
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(isSelected ? Color.white : hoverState.isHovered ? Color.cyan : Color.white.opacity(0.72))
             .frame(width: 116, height: 32)
+            .contentShape(Rectangle())
             .background(
                 isSelected
                     ? AnyShapeStyle(
@@ -111,7 +118,6 @@ struct SciFiTabButton: View {
                     )
             }
             .shadow(color: isSelected ? Color.cyan.opacity(0.18) : .clear, radius: 7)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hoverState.isHovered = $0 }

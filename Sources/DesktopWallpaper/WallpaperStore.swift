@@ -35,6 +35,9 @@ final class WallpaperStore: ObservableObject {
         }
     }
 
+    let uploadStore = WallpaperUploadStore()
+    let authStore = WallpaperAuthStore()
+
     private let wallpapersDirectory: URL
     private let addedDatesFile: URL
     private var addedDates: [String: Date] = [:]
@@ -84,7 +87,7 @@ final class WallpaperStore: ObservableObject {
         importWallpapers(at: panel.urls)
     }
 
-    func importWallpapers(at urls: [URL]) {
+    func importWallpapers(at urls: [URL], shouldUpload: Bool = true) {
         do {
             var hashes = try Set(wallpapers.map { try fileHash(for: $0.url) })
             var lastImportedID: String?
@@ -94,9 +97,17 @@ final class WallpaperStore: ObservableObject {
                     WallpaperLogger.shared.log("跳过重复图片：\(url.lastPathComponent)")
                     continue
                 }
-                lastImportedID = try copyToLibrary(url).id
+                let imported = try copyToLibrary(url)
+                lastImportedID = imported.id
                 hashes.insert(hash)
                 WallpaperLogger.shared.log("导入图片：\(url.lastPathComponent)")
+                if shouldUpload {
+                    uploadStore.uploadIfEnabled(
+                        at: imported.url,
+                        originalName: url.lastPathComponent,
+                        token: authStore.token
+                    )
+                }
             }
             loadWallpapers()
             if let lastImportedID {
@@ -225,6 +236,36 @@ final class WallpaperStore: ObservableObject {
         WallpaperLogger.shared.log("打开壁纸库目录")
     }
 
+    func saveRecommendation(_ recommendation: BackendWallpaper, apply: Bool) {
+        Task {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("DesktopWallpaper-Recommendation-\(UUID().uuidString)", isDirectory: true)
+            do {
+                let data = try await WallpaperBackendService.download(recommendation)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let originalName = URL(fileURLWithPath: recommendation.originalName).lastPathComponent
+                let file = directory.appendingPathComponent(originalName)
+                try data.write(to: file, options: .atomic)
+                let hash = try fileHash(for: file)
+                if !wallpapers.contains(where: { (try? fileHash(for: $0.url)) == hash }) {
+                    importWallpapers(at: [file], shouldUpload: false)
+                }
+                guard let saved = wallpapers.first(where: { (try? fileHash(for: $0.url)) == hash }) else {
+                    throw WallpaperError.invalidImage
+                }
+                selectedWallpaperID = saved.id
+                if apply {
+                    setDesktopBackground(saved)
+                }
+                WallpaperLogger.shared.log("\(apply ? "应用" : "下载")推荐图片：\(recommendation.originalName)")
+            } catch {
+                errorMessage = "保存推荐图片失败：\(error.localizedDescription)"
+                WallpaperLogger.shared.log(errorMessage!)
+            }
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
     func clearAllData(websiteStore: WallpaperWebsiteStore) throws {
         let applicationSupportDirectory = wallpapersDirectory.deletingLastPathComponent()
         try AppDataCleaner.removeFiles(at: applicationSupportDirectory)
@@ -241,6 +282,8 @@ final class WallpaperStore: ObservableObject {
         isSolidWallpaperEnabled = false
         shouldPersistSettings = true
         websiteStore.resetAfterDataClear()
+        uploadStore.resetAfterDataClear()
+        authStore.resetAfterDataClear()
 
         let defaultsDomain = Bundle.main.bundleIdentifier ?? "com.ikunfami.DesktopWallpaper"
         AppDataCleaner.removeDefaults(domain: defaultsDomain)

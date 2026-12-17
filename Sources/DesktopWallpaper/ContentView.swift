@@ -3,6 +3,7 @@ import SwiftUI
 
 enum HomepageMode {
     case wallpapers
+    case recommended
     case solidWallpapers
     case websites
 }
@@ -21,7 +22,9 @@ final class ContentViewState: ObservableObject {
 struct ContentView: View {
     @EnvironmentObject private var store: WallpaperStore
     @EnvironmentObject private var websiteStore: WallpaperWebsiteStore
+    @EnvironmentObject private var uploadStore: WallpaperUploadStore
     @StateObject private var viewState = ContentViewState()
+    @StateObject private var recommendationStore = WallpaperRecommendationStore()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,9 +34,12 @@ struct ContentView: View {
             if viewState.isBatchSelecting {
                 SciFiDivider()
                 batchFooter
-            } else if viewState.homepageMode != .websites && store.selectedWallpaper != nil {
+            } else if isLibraryMode && store.selectedWallpaper != nil {
                 SciFiDivider()
                 footer
+            } else if viewState.homepageMode == .recommended {
+                SciFiDivider()
+                recommendationFooter
             }
         }
         .frame(minWidth: 720, minHeight: 500)
@@ -51,6 +57,11 @@ struct ContentView: View {
         }
         .onChange(of: store.isSolidWallpaperEnabled) { enabled in
             if !enabled && viewState.homepageMode == .solidWallpapers {
+                viewState.homepageMode = .wallpapers
+            }
+        }
+        .onChange(of: uploadStore.isAutoUploadEnabled) { enabled in
+            if !enabled && viewState.homepageMode == .recommended {
                 viewState.homepageMode = .wallpapers
             }
         }
@@ -135,7 +146,7 @@ struct ContentView: View {
                     viewState.isAddingWebsite = true
                 }
             }
-            if viewState.homepageMode != .websites {
+            if isLibraryMode {
                 SciFiButton(
                     title: viewState.isBatchSelecting ? "完成" : "批量选择",
                     systemImage: viewState.isBatchSelecting ? "checkmark.circle.fill" : "checkmark.circle"
@@ -157,7 +168,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var content: some View {
-        if viewState.homepageMode != .websites && categoryWallpapers.isEmpty {
+        if isLibraryMode && categoryWallpapers.isEmpty {
             VStack(spacing: 14) {
                 Spacer()
                 Image(systemName: viewState.homepageMode == .solidWallpapers ? "paintpalette" : "photo.badge.plus")
@@ -183,46 +194,55 @@ struct ContentView: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: clearSelection)
         } else {
-            ScrollView {
+            SciFiScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    if websiteStore.isHomepageEnabled || store.isSolidWallpaperEnabled {
-                        HStack(spacing: 4) {
+                    HStack(spacing: 4) {
+                        SciFiTabButton(
+                            title: "壁纸库",
+                            systemImage: "photo",
+                            isSelected: viewState.homepageMode == .wallpapers
+                        ) {
+                            viewState.homepageMode = .wallpapers
+                        }
+                        if uploadStore.isAutoUploadEnabled {
                             SciFiTabButton(
-                                title: "壁纸库",
-                                systemImage: "photo",
-                                isSelected: viewState.homepageMode == .wallpapers
+                                title: "推荐",
+                                systemImage: "sparkles",
+                                isSelected: viewState.homepageMode == .recommended
                             ) {
-                                viewState.homepageMode = .wallpapers
-                            }
-                            if store.isSolidWallpaperEnabled {
-                                SciFiTabButton(
-                                    title: "纯色壁纸",
-                                    systemImage: "paintpalette",
-                                    isSelected: viewState.homepageMode == .solidWallpapers
-                                ) {
-                                    viewState.homepageMode = .solidWallpapers
-                                }
-                            }
-                            if websiteStore.isHomepageEnabled {
-                                SciFiTabButton(
-                                    title: "网站",
-                                    systemImage: "globe",
-                                    isSelected: viewState.homepageMode == .websites
-                                ) {
-                                    viewState.homepageMode = .websites
-                                }
+                                viewState.homepageMode = .recommended
                             }
                         }
-                        .padding(4)
-                        .background(Color(red: 0.025, green: 0.05, blue: 0.08), in: RoundedRectangle(cornerRadius: 11))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 11)
-                                .stroke(Color.cyan.opacity(0.16), lineWidth: 1)
+                        if store.isSolidWallpaperEnabled {
+                            SciFiTabButton(
+                                title: "纯色壁纸",
+                                systemImage: "paintpalette",
+                                isSelected: viewState.homepageMode == .solidWallpapers
+                            ) {
+                                viewState.homepageMode = .solidWallpapers
+                            }
                         }
-                        .frame(maxWidth: .infinity)
+                        if websiteStore.isHomepageEnabled {
+                            SciFiTabButton(
+                                title: "网站",
+                                systemImage: "globe",
+                                isSelected: viewState.homepageMode == .websites
+                            ) {
+                                viewState.homepageMode = .websites
+                            }
+                        }
                     }
+                    .padding(4)
+                    .background(Color(red: 0.025, green: 0.05, blue: 0.08), in: RoundedRectangle(cornerRadius: 11))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 11)
+                            .stroke(Color.cyan.opacity(0.16), lineWidth: 1)
+                    }
+                    .frame(maxWidth: .infinity)
                     if viewState.homepageMode == .websites && websiteStore.isHomepageEnabled {
                         WebsiteSection(store: websiteStore, isAdding: $viewState.isAddingWebsite)
+                    } else if viewState.homepageMode == .recommended {
+                        RecommendationSection(store: recommendationStore)
                     } else {
                         if !viewState.isBatchSelecting && !currentWallpapers.isEmpty {
                             wallpaperSection(title: "当前壁纸", wallpapers: currentWallpapers)
@@ -270,6 +290,44 @@ struct ContentView: View {
         .padding(16)
     }
 
+    private var recommendationFooter: some View {
+        HStack(spacing: 12) {
+            Text(
+                recommendationStore.wallpaper.map {
+                    "\($0.originalName) · \($0.formattedFileSize)"
+                } ?? "正在获取推荐壁纸"
+            )
+            .lineLimit(1)
+            .foregroundStyle(Color.white.opacity(0.65))
+            Spacer()
+            SciFiButton(
+                title: "刷新",
+                systemImage: "arrow.clockwise",
+                isDisabled: recommendationStore.isLoading,
+                action: recommendationStore.refresh
+            )
+            SciFiButton(
+                title: "下载",
+                systemImage: "arrow.down.circle",
+                isDisabled: recommendationStore.wallpaper == nil || recommendationStore.isLoading
+            ) {
+                if let wallpaper = recommendationStore.wallpaper {
+                    store.saveRecommendation(wallpaper, apply: false)
+                }
+            }
+            SciFiButton(
+                title: "应用",
+                systemImage: "desktopcomputer",
+                isDisabled: recommendationStore.wallpaper == nil || recommendationStore.isLoading
+            ) {
+                if let wallpaper = recommendationStore.wallpaper {
+                    store.saveRecommendation(wallpaper, apply: true)
+                }
+            }
+        }
+        .padding(16)
+    }
+
     private var batchFooter: some View {
         HStack(spacing: 12) {
             Text("已选择 \(viewState.batchSelection.count) 张图片")
@@ -298,10 +356,16 @@ struct ContentView: View {
         .padding(16)
     }
 
+    private var isLibraryMode: Bool {
+        viewState.homepageMode == .wallpapers || viewState.homepageMode == .solidWallpapers
+    }
+
     private var librarySummary: String {
         switch viewState.homepageMode {
         case .wallpapers:
             "壁纸库中有 \(store.regularWallpapers.count) 张图片"
+        case .recommended:
+            "从云端图库随机推荐"
         case .solidWallpapers:
             "纯色壁纸共 \(store.solidWallpapers.count) 张"
         case .websites:
@@ -311,7 +375,7 @@ struct ContentView: View {
 
     private var categoryWallpapers: [Wallpaper] {
         switch viewState.homepageMode {
-        case .wallpapers, .websites:
+        case .wallpapers, .recommended, .websites:
             store.regularWallpapers
         case .solidWallpapers:
             store.solidWallpapers
