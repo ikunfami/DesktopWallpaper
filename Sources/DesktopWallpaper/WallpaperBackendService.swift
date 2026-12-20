@@ -24,6 +24,7 @@ struct BackendWallpaper: Codable, Identifiable, Sendable {
     let originalName: String
     let imageUrl: String
     let fileSize: Int64
+    let dictValue: String?
     let contentUrl: String
     let deduplicated: Bool?
 
@@ -34,10 +35,11 @@ struct BackendWallpaper: Codable, Identifiable, Sendable {
 
 enum WallpaperBackendService {
     static let baseURL = URL(string: "http://106.53.127.34/dwp")!
+    private static let uploadDictionaryValue = "UP_DPWALLPAPER"
 
     static func upload(fileAt url: URL, originalName: String, token: String) async throws -> BackendWallpaper {
         let boundary = "DesktopWallpaper-\(UUID().uuidString)"
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/images"))
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/images/dictionary-upload"))
         request.httpMethod = "POST"
         request.timeoutInterval = 120
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -51,6 +53,9 @@ enum WallpaperBackendService {
             .replacingOccurrences(of: "\n", with: "")
         let encodedName = safeName.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "image"
         var body = Data()
+        append("--\(boundary)\r\n", to: &body)
+        append("Content-Disposition: form-data; name=\"dictValue\"\r\n\r\n", to: &body)
+        append("\(uploadDictionaryValue)\r\n", to: &body)
         append("--\(boundary)\r\n", to: &body)
         append(
             "Content-Disposition: form-data; name=\"file\"; filename=\"\(safeName)\"; filename*=UTF-8''\(encodedName)\r\n",
